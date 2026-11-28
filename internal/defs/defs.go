@@ -52,8 +52,10 @@ type Source struct {
 	Skipped int    `json:"skipped,omitempty"`
 	// SkipReasons breaks Skipped down by cause (reason -> entries).
 	SkipReasons map[string]int `json:"skip_reasons,omitempty"`
-	ImportedAt  time.Time      `json:"imported_at"`
-	Channel     string         `json:"channel,omitempty"`
+	// Previous is the version this import replaced, kept for Rollback.
+	Previous   *Source   `json:"previous,omitempty"`
+	ImportedAt time.Time `json:"imported_at"`
+	Channel    string    `json:"channel,omitempty"`
 }
 
 type Manifest struct {
@@ -424,9 +426,15 @@ func importFile(path, name, kind, hint, channel string, commit bool) (Source, er
 		name = strings.TrimSuffix(filepath.Base(hint), filepath.Ext(hint))
 	}
 	src := Source{Name: cleanName(name), Origin: hint, ImportedAt: time.Now(), Channel: channel}
+	var prev *Source
+	saved := false
 	store := func(p string, b []byte) error { // a dry run (Check) writes nothing
 		if !commit {
 			return nil
+		}
+		if !saved { // keep the version being replaced, once, before overwriting it
+			saved = true
+			prev = keepPrevious(src.Name)
 		}
 		return config.WriteAtomic(p, b, 0o644)
 	}
@@ -505,6 +513,7 @@ func importFile(path, name, kind, hint, channel string, commit bool) (Source, er
 	if !commit {
 		return src, nil
 	}
+	src.Previous = prev
 	m := LoadManifest()
 	replaced := false
 	for i := range m.Sources {
@@ -580,6 +589,9 @@ func Remove(name string) error {
 	for i, s := range m.Sources {
 		if s.Name == name {
 			removeFiles(s)
+			if s.Previous != nil {
+				_ = os.Remove(prevPath(*s.Previous))
+			}
 			m.Sources = append(m.Sources[:i], m.Sources[i+1:]...)
 			m.Revision++
 			return saveManifest(m)

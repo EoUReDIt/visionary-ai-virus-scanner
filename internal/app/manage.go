@@ -57,6 +57,29 @@ func (a *App) CheckDefs(path, name, kind string) ([]defs.ImportOutcome, error) {
 	return defs.CheckMany(path, name, kind)
 }
 
+// RollbackDefs puts back the version of a source that its last import replaced.
+func (a *App) RollbackDefs(name string) (defs.Source, error) {
+	src, err := defs.Rollback(name)
+	if err != nil {
+		return src, err
+	}
+	a.Log("definitions", "info", fmt.Sprintf("Rolled back %q to its previous version (%d entries)", src.Name, src.Count), nil)
+	return src, a.load()
+}
+
+// ExportDefs backs the definitions store up into a zip.
+func (a *App) ExportDefs(zipPath string) (int, error) { return defs.Export(zipPath) }
+
+// RestoreDefs replaces the definitions store with an exported zip.
+func (a *App) RestoreDefs(zipPath string) (int, error) {
+	n, err := defs.Restore(zipPath)
+	if err != nil {
+		return n, err
+	}
+	a.Log("definitions", "info", fmt.Sprintf("Restored %d definition sources from a backup", n), nil)
+	return n, a.load()
+}
+
 func (a *App) ImportDefs(path, name, kind string) (defs.Source, error) {
 	src, err := defs.Import(path, name, kind, "", "")
 	if err != nil {

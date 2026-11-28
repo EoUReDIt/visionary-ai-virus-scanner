@@ -46,7 +46,9 @@ const usage = `Visionary — antivirus with local and cloud AI
   visionary profile balanced|gamer|dev|lite
 
   visionary defs check <file|folder|.zip> [--name N] [--kind ...]   (preview; stores nothing)
-  visionary defs import <file> [--name N] [--kind hashes|yara|certs|cvd]
+  visionary defs rollback <name>        put back the version the last import replaced
+  visionary defs export <file.zip>      back up all definitions; defs restore <file.zip> brings them back
+  visionary defs import <file> [--name N] [--sha256 HEX] [--kind hashes|yara|certs|cvd]
   visionary defs list|stats|remove <name>
   visionary defs channel presets|list|add <name> [url]|remove <name>|update [name]
 
@@ -611,12 +613,25 @@ func cmdProtection(a *app.App, fs *flag.FlagSet, rest []string) {
 func cmdDefs(a *app.App, fs *flag.FlagSet, rest []string) {
 	name := fs.String("name", "", "source name")
 	kind := fs.String("kind", "auto", "hashes, yara, certs or cvd")
+	sha := fs.String("sha256", "", "expected SHA-256 of the file being imported (verified before import)")
 	every := fs.Int("every", 0, "channel poll interval in hours")
 	force := fs.Bool("force", false, "update channels even if not due")
 	var headers multiFlag
 	fs.Var(&headers, "header", `extra request header for a channel, e.g. "Auth-Key: abc" (repeatable)`)
 	pos := parse(fs, rest)
 	switch arg(pos, 0) {
+	case "rollback":
+		src, err := a.RollbackDefs(need(pos, 1, "a source name (visionary defs list)"))
+		check(err)
+		ok("rolled back %q to its previous version (%d %s entries)", src.Name, src.Count, src.Kind)
+	case "export":
+		n, err := a.ExportDefs(need(pos, 1, "a .zip path to write"))
+		check(err)
+		ok("exported %d definition sources to %s", n, pos[1])
+	case "restore":
+		n, err := a.RestoreDefs(need(pos, 1, "an exported .zip"))
+		check(err)
+		ok("restored %d definition sources (existing ones not in the backup were removed)", n)
 	case "check":
 		outs, err := a.CheckDefs(need(pos, 1, "a definitions file, folder or .zip"), *name, *kind)
 		check(err)
@@ -647,6 +662,14 @@ func cmdDefs(a *app.App, fs *flag.FlagSet, rest []string) {
 			os.Exit(1)
 		}
 	case "import":
+		if *sha != "" {
+			p := need(pos, 1, "a definitions file")
+			if st, e := os.Stat(p); e == nil && st.IsDir() {
+				fail(errors.New("--sha256 pins one file; it cannot be used with a folder"))
+			}
+			check(defs.VerifySHA256(p, *sha))
+			ok("checksum matches")
+		}
 		outs, err := a.ImportDefsMany(need(pos, 1, "a definitions file, folder or .zip"), *name, *kind)
 		check(err)
 		if jsonOut {
@@ -740,7 +763,7 @@ func cmdDefs(a *app.App, fs *flag.FlagSet, rest []string) {
 			fail(errors.New("usage: visionary defs channel presets|list|add <name> [url]|remove <name>|update [name]"))
 		}
 	default:
-		fail(errors.New("usage: visionary defs check|import|list|stats|remove|channel ..."))
+		fail(errors.New("usage: visionary defs check|import|rollback|export|restore|list|stats|remove|channel ..."))
 	}
 }
 
