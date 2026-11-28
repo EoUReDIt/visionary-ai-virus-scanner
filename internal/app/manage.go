@@ -27,6 +27,30 @@ import (
 
 // ---- definitions ----
 
+// ImportDefsMany imports a file, a folder of files or a zip. One failing file
+// does not stop the rest; the error is returned only when nothing could be read.
+func (a *App) ImportDefsMany(path, name, kind string) ([]defs.ImportOutcome, error) {
+	outs, err := defs.ImportMany(path, name, kind)
+	if err != nil {
+		return nil, err
+	}
+	ok, entries, bad := 0, 0, 0
+	for _, o := range outs {
+		if o.Error != "" {
+			bad++
+			continue
+		}
+		ok++
+		entries += o.Source.Count
+	}
+	sev := "info"
+	if bad > 0 {
+		sev = "warn"
+	}
+	a.Log("definitions", sev, fmt.Sprintf("Imported %d definition file(s), %d entries (%d failed)", ok, entries, bad), nil)
+	return outs, a.load()
+}
+
 func (a *App) ImportDefs(path, name, kind string) (defs.Source, error) {
 	src, err := defs.Import(path, name, kind, "", "")
 	if err != nil {
