@@ -427,6 +427,15 @@ section.on{display:block}
         </div>
         <h2>Sources</h2>
         <div class="tablewrap" id="sTable"></div>
+        <h2>Backup</h2>
+        <div class="card">
+          <div class="row">
+            <input type="text" id="bkPath" placeholder="C:\backup\definitions.zip" aria-label="Backup zip path">
+            <button class="b" id="bExport">Export</button>
+            <button class="b d" id="bRestore">Restore</button>
+          </div>
+          <span class="cli">visionary defs export &lt;zip&gt; &nbsp;·&nbsp; visionary defs restore &lt;zip&gt;</span>
+        </div>
         <h2>Channels</h2>
         <div class="tablewrap" id="cTable"></div>
         <div class="card" style="margin-top:12px">
@@ -1324,7 +1333,9 @@ async function defsTab() {
     el("td", {}, s.kind),
     el("td", { class: "num" }, s.count.toLocaleString() + (s.skipped ? " (+" + s.skipped + " skipped)" : "")),
     el("td", { class: "num" }, when(s.imported_at)),
-    el("td", {}, s.channel ? null : el("button", { class: "b sm d", on: { click: e => act(() => api("/api/defs", { action: "remove", name: s.name }), "Removed", e.target) } }, "Remove")))),
+    el("td", {},
+      s.previous ? el("button", { class: "b sm", title: "Put back the version this source had before its last import (" + s.previous.count.toLocaleString() + " entries)", on: { click: e => act(() => api("/api/defs", { action: "rollback", name: s.name }), r => "Rolled back " + r.name + " to " + r.count.toLocaleString() + " entries", e.target) } }, "Roll back") : null,
+      s.channel ? null : el("button", { class: "b sm d", on: { click: e => act(() => api("/api/defs", { action: "remove", name: s.name }), "Removed", e.target) } }, "Remove")))),
     "Only the built-in rules are loaded. Import a file or subscribe to a channel."));
   fill($("cTable"), table(["Channel", "Interval", "Last check", ""], (d.channels || []).map(c => el("tr", {},
     el("td", {}, el("b", {}, c.name), el("div", { class: "meta-line path" }, c.url)),
@@ -1356,6 +1367,11 @@ $("bImportCheck").onclick = e => act(() => api("/api/defs", { action: "check", p
     + ok.map(skipTxt).join("")
     + (bad.length ? "; " + bad.length + " would fail: " + bad.map(x => x.file + " (" + x.error + ")").join("; ") : "");
 }, e.target);
+$("bExport").onclick = e => act(() => api("/api/defs", { action: "export", path: $("bkPath").value.trim() }), n => "Exported " + n + " file(s) to " + $("bkPath").value.trim(), e.target);
+$("bRestore").onclick = async e => {
+  if (!await askConfirm("Restore definitions", "Replace all imported definitions with the backup? Sources that are not in the backup are removed.", "Restore", true)) return;
+  act(() => api("/api/defs", { action: "restore", path: $("bkPath").value.trim() }), n => "Restored " + n + " source(s) from the backup", e.target);
+};
 $("bChan").onclick = e => act(() => api("/api/defs", { action: "channel-add", name: $("cName").value.trim(), url: $("cURL").value.trim() }), r => r.map(x => x.name + ": " + x.status).join("; "), e.target);
 $("bChanUp").onclick = e => act(() => api("/api/defs", { action: "channel-update", name: "" }), r => r.length ? r.map(x => x.name + ": " + x.status).join("; ") : "No channels subscribed", e.target);
 

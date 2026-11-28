@@ -608,6 +608,18 @@ func (s *server) defs(r *http.Request) (any, error) {
 		return s.a.CheckDefs(q.Path, q.Name, q.Kind)
 	case "remove":
 		return nil, s.a.RemoveDefs(q.Name)
+	case "rollback":
+		return s.a.RollbackDefs(q.Name)
+	case "export":
+		if q.Path == "" {
+			return nil, errors.New("enter the path of the .zip to write")
+		}
+		return s.a.ExportDefs(q.Path)
+	case "restore":
+		if q.Path == "" {
+			return nil, errors.New("enter the path of a .zip made by Export")
+		}
+		return s.a.RestoreDefs(q.Path)
 	case "channel-add":
 		if err := s.a.ChannelAdd(q.Name, q.URL, q.Kind, q.Hours, nil); err != nil {
 			return nil, err
