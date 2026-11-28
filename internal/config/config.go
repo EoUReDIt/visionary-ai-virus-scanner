@@ -161,6 +161,19 @@ type RiskExchange struct {
 	KEVOnly        bool   `json:"kev_only"`               // focus on CISA Known Exploited Vulnerabilities
 	MinSeverity    string `json:"min_severity,omitempty"` // CRITICAL | HIGH | MEDIUM | LOW
 	AutoPrioritize bool   `json:"auto_prioritize"`        // merge high-risk CVE targets into Quick Scans
+
+	// OutboundMonthly lets the guard run the outbound connection check about
+	// once a month. Off by default: every public IP looked up goes to Shodan.
+	OutboundMonthly bool      `json:"outbound_monthly"`
+	OutboundLastRun time.Time `json:"outbound_last_run,omitempty"`
+}
+
+// OutboundInterval is how often the periodic outbound check runs.
+const OutboundInterval = 30 * 24 * time.Hour
+
+// OutboundDue reports whether the periodic outbound check should run now.
+func (r RiskExchange) OutboundDue(now time.Time) bool {
+	return r.OutboundMonthly && (r.OutboundLastRun.IsZero() || now.Sub(r.OutboundLastRun) >= OutboundInterval)
 }
 
 type Channel struct {

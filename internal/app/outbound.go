@@ -2,9 +2,12 @@ package app
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"sort"
+	"time"
 
+	"github.com/EoUReDIt/visionary-ai-virus-scanner/internal/config"
 	"github.com/EoUReDIt/visionary-ai-virus-scanner/internal/plat"
 	"github.com/EoUReDIt/visionary-ai-virus-scanner/internal/risk"
 )
@@ -65,6 +68,31 @@ func (a *App) CheckOutbound(ctx context.Context) (*OutboundResult, error) {
 	a.Log("system", sev, fmt.Sprintf("Outbound check: %d public IPs, %d looked up, %d critical", res.PublicIPs, res.Looked, crit), nil)
 	return res, nil
 }
+
+// RunOutboundIfDue runs the periodic outbound check when it is enabled and a
+// month has passed. The attempt is recorded first, so a failing or offline
+// check retries next month instead of every minute.
+func (a *App) RunOutboundIfDue(ctx context.Context, now time.Time) (*OutboundResult, bool, error) {
+	if !a.Config().Risk.OutboundDue(now) {
+		return nil, false, nil
+	}
+	if err := a.update(func(c *config.Config) error {
+		if !c.Risk.OutboundDue(now) { // another process won the race
+			return errAlreadyRan
+		}
+		c.Risk.OutboundLastRun = now
+		return nil
+	}); err != nil {
+		if errors.Is(err, errAlreadyRan) {
+			return nil, false, nil
+		}
+		return nil, false, err
+	}
+	res, err := a.CheckOutbound(ctx)
+	return res, true, err
+}
+
+var errAlreadyRan = errors.New("outbound check already ran")
 
 func buildOutbound(ctx context.Context, conns []plat.Conn, names map[int]string, idb ipLooker) *OutboundResult {
 	res := &OutboundResult{Connections: len(conns), Reports: []OutboundReport{}}
