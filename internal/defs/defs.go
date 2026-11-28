@@ -45,13 +45,15 @@ func BuiltinRules() string {
 }
 
 type Source struct {
-	Name       string    `json:"name"`
-	Kind       string    `json:"kind"` // hashes | yara | certs
-	Origin     string    `json:"origin"`
-	Count      int       `json:"count"`
-	Skipped    int       `json:"skipped,omitempty"`
-	ImportedAt time.Time `json:"imported_at"`
-	Channel    string    `json:"channel,omitempty"`
+	Name    string `json:"name"`
+	Kind    string `json:"kind"` // hashes | yara | certs
+	Origin  string `json:"origin"`
+	Count   int    `json:"count"`
+	Skipped int    `json:"skipped,omitempty"`
+	// SkipReasons breaks Skipped down by cause (reason -> entries).
+	SkipReasons map[string]int `json:"skip_reasons,omitempty"`
+	ImportedAt  time.Time      `json:"imported_at"`
+	Channel     string         `json:"channel,omitempty"`
 }
 
 type Manifest struct {
@@ -276,7 +278,21 @@ func isHex(s string) bool {
 
 // parseHashes accepts ClamAV .hdb/.hsb ("hash:size:name"), plain digest lists
 // and CSV exports: the first MD5/SHA-1/SHA-256 on each line is the entry.
-func parseHashes(r io.Reader, defaultName string, b *hashBuilder) (skipped int) {
+const (
+	reasonNoHash   = "line has no MD5, SHA-1 or SHA-256 hash"
+	reasonClamBody = "ClamAV body/logical signature (needs ClamAV's own matcher; only hash databases are imported)"
+	maxReasons     = 20 // distinct reasons kept; the rest are grouped as "other"
+)
+
+// addReason counts one skipped entry under a reason, capping distinct reasons.
+func addReason(m map[string]int, reason string, n int) {
+	if _, ok := m[reason]; !ok && len(m) >= maxReasons {
+		reason = "other"
+	}
+	m[reason] += n
+}
+
+func parseHashes(r io.Reader, defaultName string, b *hashBuilder, reasons map[string]int) (skipped int) {
 	sc := bufio.NewScanner(r)
 	sc.Buffer(make([]byte, 64*1024), 4<<20)
 	for sc.Scan() {
@@ -303,6 +319,7 @@ func parseHashes(r io.Reader, defaultName string, b *hashBuilder) (skipped int) 
 		}
 		if !found {
 			skipped++
+			addReason(reasons, reasonNoHash, 1)
 		}
 	}
 	return skipped
@@ -414,6 +431,7 @@ func importFile(path, name, kind, hint, channel string, commit bool) (Source, er
 		return config.WriteAtomic(p, b, 0o644)
 	}
 
+	reasons := map[string]int{}
 	switch kind {
 	case "yara":
 		b, err := io.ReadAll(io.LimitReader(f, 64<<20))
@@ -429,6 +447,13 @@ func importFile(path, name, kind, hint, channel string, commit bool) (Source, er
 			return src, errors.New(reason)
 		}
 		src.Kind, src.Count, src.Skipped = "yara", len(set.Rules), len(set.Skipped)
+		for _, sk := range set.Skipped { // "rule: reason" -> count by reason
+			_, why, ok := strings.Cut(sk, ": ")
+			if !ok {
+				why = sk
+			}
+			addReason(reasons, why, 1)
+		}
 		if err := store(dir("rules", src.Name+".yar"), b); err != nil {
 			return src, err
 		}
@@ -448,12 +473,12 @@ func importFile(path, name, kind, hint, channel string, commit bool) (Source, er
 	case "hashes", "cvd":
 		hb := newHashBuilder()
 		if kind == "cvd" {
-			src.Skipped, err = parseCVD(f, src.Name, hb)
+			src.Skipped, err = parseCVD(f, src.Name, hb, reasons)
 			if err != nil {
 				return src, err
 			}
 		} else {
-			src.Skipped = parseHashes(f, src.Name, hb)
+			src.Skipped = parseHashes(f, src.Name, hb, reasons)
 		}
 		if hb.count() == 0 {
 			return src, errors.New("no MD5/SHA-1/SHA-256 hashes found")
@@ -474,6 +499,9 @@ func importFile(path, name, kind, hint, channel string, commit bool) (Source, er
 		return src, fmt.Errorf("unknown definitions kind %q (use hashes, yara, certs or cvd)", kind)
 	}
 
+	if len(reasons) > 0 {
+		src.SkipReasons = reasons
+	}
 	if !commit {
 		return src, nil
 	}
@@ -498,7 +526,7 @@ func importFile(path, name, kind, hint, channel string, commit bool) (Source, er
 // parseCVD reads a ClamAV .cvd/.cld container and imports its hash
 // databases. Body and logical signatures (.ndb/.ldb) need ClamAV's own
 // matcher and are counted as skipped.
-func parseCVD(f io.Reader, name string, hb *hashBuilder) (skipped int, err error) {
+func parseCVD(f io.Reader, name string, hb *hashBuilder, reasons map[string]int) (skipped int, err error) {
 	br := bufio.NewReaderSize(f, 1<<20)
 	header := make([]byte, 512)
 	if _, err := io.ReadFull(br, header); err != nil || !bytes.HasPrefix(header, []byte("ClamAV-VDB:")) {
@@ -524,12 +552,13 @@ func parseCVD(f io.Reader, name string, hb *hashBuilder) (skipped int, err error
 		}
 		switch strings.ToLower(filepath.Ext(h.Name)) {
 		case ".hdb", ".hsb", ".hdu", ".hsu":
-			skipped += parseHashes(tr, name, hb)
+			skipped += parseHashes(tr, name, hb, reasons)
 		case ".ndb", ".ldb", ".mdb", ".msb", ".ndu", ".ldu", ".mdu", ".msu":
 			sc := bufio.NewScanner(tr)
 			sc.Buffer(make([]byte, 64*1024), 4<<20)
 			for sc.Scan() {
 				skipped++
+				addReason(reasons, reasonClamBody, 1)
 			}
 		}
 	}
