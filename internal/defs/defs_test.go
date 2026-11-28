@@ -7,6 +7,7 @@ import (
 	"crypto/sha256"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/EoUReDIt/visionary-ai-virus-scanner/internal/config"
@@ -119,4 +120,17 @@ func fmtHex(b []byte) string {
 		out = append(out, digits[c>>4], digits[c&15])
 	}
 	return string(out)
+}
+
+func TestThreatFoxCSV(t *testing.T) {
+	in := "# ThreatFox export\n" +
+		`# "first_seen_utc", "ioc_id", "ioc_value", "ioc_type", "threat_type", "fk_malware", "malware_alias", "malware_printable", "last_seen_utc", "confidence_level", "reference", "tags", "anonymous", "reporter"` + "\n" +
+		`"2025-01-01 00:00:00", "1", "` + strings.Repeat("ab", 32) + `", "sha256_hash", "payload", "win.x", "", "Agent Tesla", "", "75", "", "", "0", "r"` + "\n" +
+		`"2025-01-01 00:00:00", "2", "1.2.3.4:443", "ip:port", "botnet_cc", "win.x", "", "Agent Tesla", "", "75", "", "", "0", "r"` + "\n"
+	b := newHashBuilder()
+	reasons := map[string]int{}
+	skipped := parseHashes(strings.NewReader(in), "d", b, reasons)
+	if skipped != 1 || reasons[reasonNotHashIOC] != 1 || b.count() != 1 {
+		t.Fatalf("skipped=%d reasons=%v", skipped, reasons)
+	}
 }

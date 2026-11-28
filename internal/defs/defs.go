@@ -281,9 +281,10 @@ func isHex(s string) bool {
 // parseHashes accepts ClamAV .hdb/.hsb ("hash:size:name"), plain digest lists
 // and CSV exports: the first MD5/SHA-1/SHA-256 on each line is the entry.
 const (
-	reasonNoHash   = "line has no MD5, SHA-1 or SHA-256 hash"
-	reasonClamBody = "ClamAV body/logical signature (needs ClamAV's own matcher; only hash databases are imported)"
-	maxReasons     = 20 // distinct reasons kept; the rest are grouped as "other"
+	reasonNoHash     = "line has no MD5, SHA-1 or SHA-256 hash"
+	reasonNotHashIOC = "indicator is an address, domain or URL, not a file hash"
+	reasonClamBody   = "ClamAV body/logical signature (needs ClamAV's own matcher; only hash databases are imported)"
+	maxReasons       = 20 // distinct reasons kept; the rest are grouped as "other"
 )
 
 // addReason counts one skipped entry under a reason, capping distinct reasons.
@@ -305,6 +306,22 @@ func parseHashes(r io.Reader, defaultName string, b *hashBuilder, reasons map[st
 		name := defaultName
 		if f := strings.Split(line, ":"); len(f) >= 3 && isHex(f[0]) && f[2] != "" {
 			name = f[2] // ClamAV
+		} else if f := strings.Split(line, `", "`); len(f) >= 8 && strings.HasPrefix(line, `"`) {
+			// abuse.ch ThreatFox: first_seen, id, ioc_value, ioc_type, threat_type,
+			// fk_malware, malware_alias, malware_printable, ...
+			if !strings.HasSuffix(strings.Trim(f[3], `" `), "_hash") {
+				skipped++
+				addReason(reasons, reasonNotHashIOC, 1)
+				continue
+			}
+			if fam := strings.Trim(f[7], `" `); fam != "" && fam != "n/a" {
+				name = "ThreatFox." + fam
+			}
+			if v := strings.Trim(f[2], `" `); isHex(v) {
+				d, _ := hex.DecodeString(v)
+				b.add(d, name)
+				continue
+			}
 		} else if f := strings.Split(line, `","`); len(f) >= 9 {
 			if sig := strings.Trim(f[8], `" `); sig != "" && sig != "n/a" {
 				name = "MalwareBazaar." + sig
