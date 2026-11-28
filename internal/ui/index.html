@@ -1336,7 +1336,11 @@ async function defsTab() {
     $("cPreset").onchange = () => { const p = (d.presets || []).find(x => x.name === $("cPreset").value); $("cName").value = p ? p.name : ""; $("cURL").value = p ? p.url : ""; };
   }
 }
-$("bImport").onclick = e => act(() => api("/api/defs", { action: "import", path: $("iPath").value.trim(), kind: $("iKind").value }), r => "Imported " + r.count.toLocaleString() + " " + r.kind + " definitions", e.target);
+$("bImport").onclick = e => act(() => api("/api/defs", { action: "import", path: $("iPath").value.trim(), kind: $("iKind").value }), r => {
+  const ok = r.filter(x => !x.error), bad = r.filter(x => x.error);
+  return "Imported " + ok.reduce((n, x) => n + x.source.count, 0).toLocaleString() + " entries from " + ok.length + " file(s)"
+    + (bad.length ? "; " + bad.length + " failed: " + bad.map(x => x.file + " (" + x.error + ")").join("; ") : "");
+}, e.target);
 $("bChan").onclick = e => act(() => api("/api/defs", { action: "channel-add", name: $("cName").value.trim(), url: $("cURL").value.trim() }), r => r.map(x => x.name + ": " + x.status).join("; "), e.target);
 $("bChanUp").onclick = e => act(() => api("/api/defs", { action: "channel-update", name: "" }), r => r.length ? r.map(x => x.name + ": " + x.status).join("; ") : "No channels subscribed", e.target);
 

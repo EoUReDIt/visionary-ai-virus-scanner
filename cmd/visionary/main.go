@@ -597,15 +597,30 @@ func cmdDefs(a *app.App, fs *flag.FlagSet, rest []string) {
 	pos := parse(fs, rest)
 	switch arg(pos, 0) {
 	case "import":
-		src, err := a.ImportDefs(need(pos, 1, "a definitions file"), *name, *kind)
+		outs, err := a.ImportDefsMany(need(pos, 1, "a definitions file, folder or .zip"), *name, *kind)
 		check(err)
 		if jsonOut {
-			emit(src)
+			emit(outs)
 			return
 		}
-		ok("imported %d %s definitions as %q", src.Count, src.Kind, src.Name)
-		if src.Skipped > 0 {
-			fmt.Println(dim(fmt.Sprintf("  %d entries were not usable (unsupported rule features or signature types)", src.Skipped)))
+		failed := 0
+		for _, o := range outs {
+			if o.Error != "" {
+				failed++
+				fmt.Printf("  %s %s: %s\n", red("x"), o.File, o.Error)
+				continue
+			}
+			src := o.Source
+			ok("imported %d %s definitions as %q", src.Count, src.Kind, src.Name)
+			if src.Skipped > 0 {
+				fmt.Println(dim(fmt.Sprintf("  %d entries were not usable (unsupported rule features or signature types)", src.Skipped)))
+			}
+		}
+		if len(outs) > 1 {
+			fmt.Printf("%d file(s) imported, %d failed\n", len(outs)-failed, failed)
+		}
+		if failed == len(outs) {
+			os.Exit(1)
 		}
 	case "list", "":
 		srcs := a.DefSources()

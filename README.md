@@ -45,7 +45,7 @@ See [docs/LITE.md](docs/LITE.md) and [docs/DISTRIBUTION.md](docs/DISTRIBUTION.md
 | 2 | Real-time protection & Windows Service | `visionary guard`, `visionary service install\|start\|stop\|status` |
 | 3 | Quick, Targeted & Boot-time scans | `visionary scan quick`, `visionary scan <path>`, `visionary scan boot` |
 | 4 | Windows Security & Defender coexistence | `visionary windows status`, `visionary windows coexist`, `windows offline-scan` |
-| 5 | Import definitions & auto-update channels | `visionary defs import <file>`, `visionary defs channel presets\|add\|update` |
+| 5 | Import definitions & auto-update channels | `visionary defs import <file|folder|.zip>`, `visionary defs channel presets\|add\|update` |
 | 6 | Local AI (<3B) with auto-unload | `visionary ai local pull\|use\|gguf\|load\|unload`, `settings set ai.local.keep_alive 0s\|2m` |
 | 7 | Cloud AI (Gemini / Claude / OpenAI) | `visionary ai cloud provider gemini\|claude\|openai`, `ai cloud set-key` (DPAPI encrypted) |
 | 8 | AI Sensitivity & LOLBin Triage | `visionary ai sensitivity conservative\|balanced\|proactive`, `ai explain <file>` |
