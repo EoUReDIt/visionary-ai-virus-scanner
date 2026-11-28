@@ -45,6 +45,7 @@ const usage = `Visionary — antivirus with local and cloud AI
   visionary gamemode on|off|auto
   visionary profile balanced|gamer|dev|lite
 
+  visionary defs check <file|folder|.zip> [--name N] [--kind ...]   (preview; stores nothing)
   visionary defs import <file> [--name N] [--kind hashes|yara|certs|cvd]
   visionary defs list|stats|remove <name>
   visionary defs channel presets|list|add <name> [url]|remove <name>|update [name]
@@ -596,6 +597,37 @@ func cmdDefs(a *app.App, fs *flag.FlagSet, rest []string) {
 	fs.Var(&headers, "header", `extra request header for a channel, e.g. "Auth-Key: abc" (repeatable)`)
 	pos := parse(fs, rest)
 	switch arg(pos, 0) {
+	case "check":
+		outs, err := a.CheckDefs(need(pos, 1, "a definitions file, folder or .zip"), *name, *kind)
+		check(err)
+		if jsonOut {
+			emit(outs)
+			return
+		}
+		existing := map[string]int{}
+		for _, s := range a.DefSources() {
+			existing[s.Name] = s.Count
+		}
+		failed := 0
+		for _, o := range outs {
+			if o.Error != "" {
+				failed++
+				fmt.Printf("  %s %s: %s\n", red("x"), o.File, o.Error)
+				continue
+			}
+			src := o.Source
+			ok("would import %d %s definitions as %q", src.Count, src.Kind, src.Name)
+			if old, replaces := existing[src.Name]; replaces {
+				fmt.Println(dim(fmt.Sprintf("  replaces the existing source of that name (%d entries)", old)))
+			}
+			if src.Skipped > 0 {
+				fmt.Println(dim(fmt.Sprintf("  %d entries would not be usable (unsupported rule features or signature types)", src.Skipped)))
+			}
+		}
+		fmt.Println(dim(fmt.Sprintf("preview only: nothing was stored (%d ok, %d failed)", len(outs)-failed, failed)))
+		if failed == len(outs) {
+			os.Exit(1)
+		}
 	case "import":
 		outs, err := a.ImportDefsMany(need(pos, 1, "a definitions file, folder or .zip"), *name, *kind)
 		check(err)
@@ -692,7 +724,7 @@ func cmdDefs(a *app.App, fs *flag.FlagSet, rest []string) {
 			fail(errors.New("usage: visionary defs channel presets|list|add <name> [url]|remove <name>|update [name]"))
 		}
 	default:
-		fail(errors.New("usage: visionary defs import|list|stats|remove|channel ..."))
+		fail(errors.New("usage: visionary defs check|import|list|stats|remove|channel ..."))
 	}
 }
 

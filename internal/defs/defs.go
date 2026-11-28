@@ -376,6 +376,16 @@ func detectKind(path, hint string, head []byte) string {
 // Import adds (or replaces) a source from a local file. kind may be "auto".
 // hint is the original file name when path is a temporary download.
 func Import(path, name, kind, hint, channel string) (Source, error) {
+	return importFile(path, name, kind, hint, channel, true)
+}
+
+// Check parses a file exactly as Import would, but stores nothing and leaves
+// the manifest alone. It reports what an import would add.
+func Check(path, name, kind, hint string) (Source, error) {
+	return importFile(path, name, kind, hint, "", false)
+}
+
+func importFile(path, name, kind, hint, channel string, commit bool) (Source, error) {
 	f, err := os.Open(path)
 	if err != nil {
 		return Source{}, err
@@ -397,6 +407,12 @@ func Import(path, name, kind, hint, channel string) (Source, error) {
 		name = strings.TrimSuffix(filepath.Base(hint), filepath.Ext(hint))
 	}
 	src := Source{Name: cleanName(name), Origin: hint, ImportedAt: time.Now(), Channel: channel}
+	store := func(p string, b []byte) error { // a dry run (Check) writes nothing
+		if !commit {
+			return nil
+		}
+		return config.WriteAtomic(p, b, 0o644)
+	}
 
 	switch kind {
 	case "yara":
@@ -413,7 +429,7 @@ func Import(path, name, kind, hint, channel string) (Source, error) {
 			return src, errors.New(reason)
 		}
 		src.Kind, src.Count, src.Skipped = "yara", len(set.Rules), len(set.Skipped)
-		if err := config.WriteAtomic(dir("rules", src.Name+".yar"), b, 0o644); err != nil {
+		if err := store(dir("rules", src.Name+".yar"), b); err != nil {
 			return src, err
 		}
 	case "certs":
@@ -426,7 +442,7 @@ func Import(path, name, kind, hint, channel string) (Source, error) {
 			return src, errors.New("no certificate serials or thumbprints found (expected: hex[,name] per line)")
 		}
 		src.Kind, src.Count = "certs", len(m)
-		if err := config.WriteAtomic(dir("certs", src.Name+".txt"), b, 0o644); err != nil {
+		if err := store(dir("certs", src.Name+".txt"), b); err != nil {
 			return src, err
 		}
 	case "hashes", "cvd":
@@ -451,13 +467,16 @@ func Import(path, name, kind, hint, channel string) (Source, error) {
 		if err := gob.NewEncoder(&buf).Encode(hf); err != nil {
 			return src, err
 		}
-		if err := config.WriteAtomic(dir("hashes", src.Name+".vdb"), buf.Bytes(), 0o644); err != nil {
+		if err := store(dir("hashes", src.Name+".vdb"), buf.Bytes()); err != nil {
 			return src, err
 		}
 	default:
 		return src, fmt.Errorf("unknown definitions kind %q (use hashes, yara, certs or cvd)", kind)
 	}
 
+	if !commit {
+		return src, nil
+	}
 	m := LoadManifest()
 	replaced := false
 	for i := range m.Sources {

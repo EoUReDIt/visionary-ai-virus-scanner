@@ -51,6 +51,12 @@ func (a *App) ImportDefsMany(path, name, kind string) ([]defs.ImportOutcome, err
 	return outs, a.load()
 }
 
+// CheckDefs previews what importing path would add, without storing anything.
+// For a folder or zip it returns one outcome per file.
+func (a *App) CheckDefs(path, name, kind string) ([]defs.ImportOutcome, error) {
+	return defs.CheckMany(path, name, kind)
+}
+
 func (a *App) ImportDefs(path, name, kind string) (defs.Source, error) {
 	src, err := defs.Import(path, name, kind, "", "")
 	if err != nil {

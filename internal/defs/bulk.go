@@ -38,17 +38,26 @@ func isImportable(name string) bool { return importable[strings.ToLower(filepath
 // reported in the outcomes, not as an error, so one bad file does not stop
 // the rest.
 func ImportMany(path, name, kind string) ([]ImportOutcome, error) {
+	return bulk(path, name, kind, true)
+}
+
+// CheckMany is ImportMany as a dry run: it parses everything and stores nothing.
+func CheckMany(path, name, kind string) ([]ImportOutcome, error) {
+	return bulk(path, name, kind, false)
+}
+
+func bulk(path, name, kind string, commit bool) ([]ImportOutcome, error) {
 	st, err := os.Stat(path)
 	if err != nil {
 		return nil, err
 	}
 	switch {
 	case st.IsDir():
-		return importDir(path, name, kind)
+		return importDir(path, name, kind, commit)
 	case strings.EqualFold(filepath.Ext(path), ".zip"):
-		return importZip(path, name, kind)
+		return importZip(path, name, kind, commit)
 	}
-	src, err := Import(path, name, kind, "", "")
+	src, err := importFile(path, name, kind, "", "", commit)
 	return []ImportOutcome{outcome(filepath.Base(path), src, err)}, nil
 }
 
@@ -80,7 +89,7 @@ func (b *batchNamer) next(file string) string {
 	return cand
 }
 
-func importDir(root, name, kind string) ([]ImportOutcome, error) {
+func importDir(root, name, kind string, commit bool) ([]ImportOutcome, error) {
 	var files []string
 	err := filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
@@ -113,13 +122,13 @@ func importDir(root, name, kind string) ([]ImportOutcome, error) {
 	var out []ImportOutcome
 	for _, f := range files {
 		rel, _ := filepath.Rel(root, f)
-		src, err := Import(f, nm.next(f), kind, "", "")
+		src, err := importFile(f, nm.next(f), kind, "", "", commit)
 		out = append(out, outcome(rel, src, err))
 	}
 	return out, nil
 }
 
-func importZip(path, name, kind string) ([]ImportOutcome, error) {
+func importZip(path, name, kind string, commit bool) ([]ImportOutcome, error) {
 	zr, err := zip.OpenReader(path)
 	if err != nil {
 		return nil, fmt.Errorf("cannot read zip: %w", err)
@@ -143,7 +152,7 @@ func importZip(path, name, kind string) ([]ImportOutcome, error) {
 	nm := &batchNamer{prefix: name, used: map[string]bool{}}
 	var out []ImportOutcome
 	for _, e := range entries {
-		src, err := importZipEntry(e, nm.next(e.Name), kind)
+		src, err := importZipEntry(e, nm.next(e.Name), kind, commit)
 		out = append(out, outcome(e.Name, src, err))
 	}
 	return out, nil
@@ -151,7 +160,7 @@ func importZip(path, name, kind string) ([]ImportOutcome, error) {
 
 // importZipEntry spools one entry to a temp file (never to the entry's own
 // path, so a hostile "../x" name cannot write anywhere) and imports it.
-func importZipEntry(e *zip.File, name, kind string) (Source, error) {
+func importZipEntry(e *zip.File, name, kind string, commit bool) (Source, error) {
 	if e.UncompressedSize64 > maxZipEntry {
 		return Source{}, fmt.Errorf("entry is larger than the %d MB limit", maxZipEntry>>20)
 	}
@@ -173,5 +182,5 @@ func importZipEntry(e *zip.File, name, kind string) (Source, error) {
 	if n > maxZipEntry {
 		return Source{}, fmt.Errorf("entry is larger than the %d MB limit", maxZipEntry>>20)
 	}
-	return Import(tmp.Name(), name, kind, filepath.Base(e.Name), "")
+	return importFile(tmp.Name(), name, kind, filepath.Base(e.Name), "", commit)
 }
