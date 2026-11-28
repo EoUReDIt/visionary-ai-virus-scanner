@@ -101,3 +101,31 @@ func TestCheckStoresNothing(t *testing.T) {
 		t.Fatalf("real import after check must still store: %v", err)
 	}
 }
+
+func TestSkipReasons(t *testing.T) {
+	root := setup(t)
+	f := filepath.Join(root, "h.txt")
+	os.WriteFile(f, []byte(h1+"\njunk\nmore junk\n"), 0o644)
+	src, err := Check(f, "", "", "")
+	if err != nil || src.Skipped != 2 || src.SkipReasons[reasonNoHash] != 2 {
+		t.Fatalf("hash skips: %v %+v", err, src)
+	}
+
+	y := filepath.Join(root, "r.yar")
+	os.WriteFile(y, []byte("rule ok { strings: $a = \"abc\" condition: $a }\nrule broken { condition: \n"), 0o644)
+	src, err = Check(y, "", "", "")
+	if err != nil || src.Count != 1 || src.Skipped != 1 || len(src.SkipReasons) != 1 {
+		t.Fatalf("yara skips: %v %+v", err, src)
+	}
+
+	m := map[string]int{}
+	for i := 0; i < maxReasons+5; i++ {
+		addReason(m, string(rune('a'+i)), 1)
+	}
+	if len(m) != maxReasons+1 || m["other"] != 5 {
+		t.Fatalf("reason cap: %v", m)
+	}
+	if _, err := Import(f, "", "", "", ""); err != nil || LoadManifest().Sources[0].SkipReasons[reasonNoHash] != 2 {
+		t.Fatalf("reasons must persist in the manifest: %v", err)
+	}
+}

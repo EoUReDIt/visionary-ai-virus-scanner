@@ -141,6 +141,26 @@ func need(pos []string, i int, what string) string {
 	return ""
 }
 
+// printSkips lists why entries were skipped, biggest cause first.
+func printSkips(src defs.Source, verb string) {
+	if src.Skipped == 0 {
+		return
+	}
+	fmt.Println(dim(fmt.Sprintf("  %d entries %s:", src.Skipped, verb)))
+	type kv struct {
+		k string
+		n int
+	}
+	var rs []kv
+	for k, n := range src.SkipReasons {
+		rs = append(rs, kv{k, n})
+	}
+	sort.Slice(rs, func(i, j int) bool { return rs[i].n > rs[j].n || rs[i].n == rs[j].n && rs[i].k < rs[j].k })
+	for _, r := range rs {
+		fmt.Println(dim(fmt.Sprintf("    %6d  %s", r.n, r.k)))
+	}
+}
+
 func ok(format string, args ...any) { fmt.Println(green("✓ ") + fmt.Sprintf(format, args...)) }
 
 func interruptible() context.Context {
@@ -620,9 +640,7 @@ func cmdDefs(a *app.App, fs *flag.FlagSet, rest []string) {
 			if old, replaces := existing[src.Name]; replaces {
 				fmt.Println(dim(fmt.Sprintf("  replaces the existing source of that name (%d entries)", old)))
 			}
-			if src.Skipped > 0 {
-				fmt.Println(dim(fmt.Sprintf("  %d entries would not be usable (unsupported rule features or signature types)", src.Skipped)))
-			}
+			printSkips(src, "would not be usable")
 		}
 		fmt.Println(dim(fmt.Sprintf("preview only: nothing was stored (%d ok, %d failed)", len(outs)-failed, failed)))
 		if failed == len(outs) {
@@ -644,9 +662,7 @@ func cmdDefs(a *app.App, fs *flag.FlagSet, rest []string) {
 			}
 			src := o.Source
 			ok("imported %d %s definitions as %q", src.Count, src.Kind, src.Name)
-			if src.Skipped > 0 {
-				fmt.Println(dim(fmt.Sprintf("  %d entries were not usable (unsupported rule features or signature types)", src.Skipped)))
-			}
+			printSkips(src, "were not usable")
 		}
 		if len(outs) > 1 {
 			fmt.Printf("%d file(s) imported, %d failed\n", len(outs)-failed, failed)

@@ -1339,15 +1339,21 @@ async function defsTab() {
     $("cPreset").onchange = () => { const p = (d.presets || []).find(x => x.name === $("cPreset").value); $("cName").value = p ? p.name : ""; $("cURL").value = p ? p.url : ""; };
   }
 }
+function skipTxt(x) {
+  if (!x.source.skipped) return "";
+  const rs = Object.entries(x.source.skip_reasons || {}).sort((a, b) => b[1] - a[1]).map(([k, n]) => n.toLocaleString() + " × " + k);
+  return "; " + x.file + ": " + x.source.skipped.toLocaleString() + " not usable" + (rs.length ? " (" + rs.join(", ") + ")" : "");
+}
 $("bImport").onclick = e => act(() => api("/api/defs", { action: "import", path: $("iPath").value.trim(), kind: $("iKind").value }), r => {
   const ok = r.filter(x => !x.error), bad = r.filter(x => x.error);
   return "Imported " + ok.reduce((n, x) => n + x.source.count, 0).toLocaleString() + " entries from " + ok.length + " file(s)"
+    + ok.map(skipTxt).join("")
     + (bad.length ? "; " + bad.length + " failed: " + bad.map(x => x.file + " (" + x.error + ")").join("; ") : "");
 }, e.target);
 $("bImportCheck").onclick = e => act(() => api("/api/defs", { action: "check", path: $("iPath").value.trim(), kind: $("iKind").value }), r => {
   const ok = r.filter(x => !x.error), bad = r.filter(x => x.error);
   return "Preview only, nothing stored: " + ok.reduce((n, x) => n + x.source.count, 0).toLocaleString() + " entries from " + ok.length + " file(s)"
-    + ok.filter(x => x.source.skipped).map(x => "; " + x.file + ": " + x.source.skipped + " not usable").join("")
+    + ok.map(skipTxt).join("")
     + (bad.length ? "; " + bad.length + " would fail: " + bad.map(x => x.file + " (" + x.error + ")").join("; ") : "");
 }, e.target);
 $("bChan").onclick = e => act(() => api("/api/defs", { action: "channel-add", name: $("cName").value.trim(), url: $("cURL").value.trim() }), r => r.map(x => x.name + ": " + x.status).join("; "), e.target);
