@@ -8,6 +8,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/EoUReDIt/visionary-ai-virus-scanner/internal/behavior"
@@ -76,15 +77,16 @@ func (a *App) RunGuard(ctx context.Context, verbose func(string)) error {
 	}()
 
 	var (
-		watcher  plat.Watcher
-		watching string
-		events   <-chan plat.Event
-		pendMu   sync.Mutex
-		pending  = map[string]time.Time{}
-		inFlight = map[string]bool{}
-		recent   = map[string]time.Time{}
-		backoff  = newRescanBackoff(time.Duration(a.Config().Realtime.BackoffS) * time.Second)
-		burst    int
+		watcher      plat.Watcher
+		watching     string
+		events       <-chan plat.Event
+		outboundBusy atomic.Bool
+		pendMu       sync.Mutex
+		pending      = map[string]time.Time{}
+		inFlight     = map[string]bool{}
+		recent       = map[string]time.Time{}
+		backoff      = newRescanBackoff(time.Duration(a.Config().Realtime.BackoffS) * time.Second)
+		burst        int
 		// Work counters for the once-a-minute CPU report.
 		nEvents, nQueued, nExec, nPolls int
 		wasOn                           = true
@@ -328,6 +330,22 @@ func (a *App) RunGuard(ctx context.Context, verbose func(string)) error {
 					}
 				}
 				pendMu.Unlock()
+				if !gaming && outboundBusy.CompareAndSwap(false, true) {
+					if a.Config().Risk.OutboundDue(now) {
+						go func() {
+							defer outboundBusy.Store(false)
+							octx, cancel := context.WithTimeout(ctx, 2*time.Minute)
+							defer cancel()
+							if res, ran, err := a.RunOutboundIfDue(octx, time.Now()); err != nil && ran {
+								a.Log("system", "warn", "Monthly outbound check failed: "+err.Error(), nil)
+							} else if ran && res != nil {
+								say("monthly outbound check: %d public IPs, %d looked up", res.PublicIPs, res.Looked)
+							}
+						}()
+					} else {
+						outboundBusy.Store(false)
+					}
+				}
 				if !gaming {
 					if res, err := a.ChannelUpdate("", false); err == nil {
 						for _, r := range res {

@@ -1001,6 +1001,8 @@ func (a *App) Set(key, value string) error {
 			return needBool(&c.Risk.KEVOnly)
 		case "risk.auto_prioritize":
 			return needBool(&c.Risk.AutoPrioritize)
+		case "risk.outbound_monthly":
+			return needBool(&c.Risk.OutboundMonthly)
 		case "risk.min_severity":
 			sev := strings.ToUpper(strings.TrimSpace(value))
 			switch sev {

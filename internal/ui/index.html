@@ -690,7 +690,9 @@ section.on{display:block}
         <h2>Outbound Connections Check (Shodan InternetDB · Opt-in)</h2>
         <div class="card">
           <div class="muted" style="margin-bottom:8px">Lists where this PC is talking right now. Private, loopback and other local destinations are dropped on your PC. Each remaining <b>public</b> remote IP (up to 25) is sent to Shodan InternetDB, so only run this if you are comfortable with that.</div>
-          <div class="row"><button class="b p" id="bRkOut">Check outbound connections</button></div>
+          <label class="chk"><input type="checkbox" id="rkOutMonthly"> Also check automatically about once a month (the guard runs it in the background and logs an event)</label>
+          <div class="meta-line" id="rkOutLast" style="margin:4px 0"></div>
+          <div class="row"><button class="b p" id="bRkOut">Check outbound connections now</button></div>
           <div class="meta-line" id="rkOutMeta" style="margin:8px 0"></div>
           <div id="rkOutOut"></div>
           <span class="cli">visionary risk outbound</span>
@@ -1611,6 +1613,9 @@ async function riskTab() {
   $("rkSev").value = cfg.min_severity || "HIGH";
   $("rkKev").checked = cfg.kev_only !== false;
   $("rkAuto").checked = cfg.auto_prioritize !== false;
+  $("rkOutMonthly").checked = !!cfg.outbound_monthly;
+  $("rkOutLast").textContent = cfg.outbound_last_run && cfg.outbound_last_run.indexOf("0001") !== 0
+    ? "Last outbound check: " + when(cfg.outbound_last_run) : "No outbound check has run yet.";
   $("rkEndpointRow").hidden = activeProvId !== "custom";
   $("rkNvdKeyRow").hidden = activeProvId !== "nvd";
   $("rkEndpoint").value = cfg.endpoint || "";
@@ -1633,6 +1638,7 @@ $("rkProv").onchange = e => act(() => api("/api/risk", { action: "provider", val
 $("rkSev").onchange = e => act(() => api("/api/settings", { action: "set", key: "risk.min_severity", value: e.target.value }), "Minimum CVE severity saved");
 $("rkKev").onchange = e => act(() => api("/api/settings", { action: "set", key: "risk.kev_only", value: String(e.target.checked) }), "KEV filter updated");
 $("rkAuto").onchange = e => act(() => api("/api/settings", { action: "set", key: "risk.auto_prioritize", value: String(e.target.checked) }), "Quick Scan auto-prioritization saved");
+$("rkOutMonthly").onchange = e => act(() => api("/api/settings", { action: "set", key: "risk.outbound_monthly", value: String(e.target.checked) }), "Monthly outbound check saved");
 $("bRkEndpoint").onclick = e => act(() => api("/api/risk", { action: "endpoint", value: $("rkEndpoint").value.trim() }), "Risk Exchange endpoint saved", e.target);
 $("bNvdKey").onclick = e => act(() => api("/api/risk", { action: "set-key", key: $("kNvd").value }), "NIST NVD API key encrypted & stored", e.target).then(() => { $("kNvd").value = ""; });
 $("bNvdClr").onclick = e => act(() => api("/api/risk", { action: "clear-key" }), "Removed NIST NVD key (using free keyless tier)", e.target);

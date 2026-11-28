@@ -1139,7 +1139,7 @@ func cmdSettings(a *app.App, fs *flag.FlagSet, rest []string) {
 				"scan.use_cache", "scan.ai_budget", "behavior.enabled", "behavior.threshold",
 				"security.require_password_to_disable", "windows.defender_second_opinion",
 				"reputation.provider", "reputation.circl", "reputation.virustotal", "reputation.otx",
-				"risk.enabled", "risk.provider", "risk.endpoint", "risk.kev_only", "risk.min_severity", "risk.auto_prioritize",
+				"risk.enabled", "risk.provider", "risk.endpoint", "risk.kev_only", "risk.min_severity", "risk.auto_prioritize", "risk.outbound_monthly",
 				"ai.sensitivity", "ai.confidence_threshold", "ai.cloud.provider", "ai.cloud.endpoint",
 				"ai.cloud.share_snippets", "ai.cloud.model", "ai.cloud.effort", "ai.local.endpoint", "ai.local.provider",
 				"ai.local.server_path", "ai.local.max_params_b", "ai.local.cpu_only", "ai.local.gpu", "ai.local.gpu_layers", "ai.local.gpu_vram_mb", "ai.local.threads",
