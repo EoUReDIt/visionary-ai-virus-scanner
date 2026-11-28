@@ -601,6 +601,11 @@ func (s *server) defs(r *http.Request) (any, error) {
 			return nil, errors.New("enter the path of a definitions file, folder or .zip")
 		}
 		return s.a.ImportDefsMany(q.Path, q.Name, q.Kind)
+	case "check":
+		if q.Path == "" {
+			return nil, errors.New("enter the path of a definitions file, folder or .zip")
+		}
+		return s.a.CheckDefs(q.Path, q.Name, q.Kind)
 	case "remove":
 		return nil, s.a.RemoveDefs(q.Name)
 	case "channel-add":

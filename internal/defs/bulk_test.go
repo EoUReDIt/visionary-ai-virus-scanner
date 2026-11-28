@@ -77,3 +77,27 @@ func TestImportManyZipAndEmpty(t *testing.T) {
 		t.Fatal("empty folder must error")
 	}
 }
+
+func TestCheckStoresNothing(t *testing.T) {
+	root := setup(t)
+	f := filepath.Join(root, "x.txt")
+	os.WriteFile(f, []byte(h1+"\n"+h2+"\nnot-a-hash\n"), 0o644)
+
+	src, err := Check(f, "", "", "")
+	if err != nil || src.Count != 2 || src.Skipped != 1 {
+		t.Fatalf("check: %v %+v", err, src)
+	}
+	if n := len(LoadManifest().Sources); n != 0 {
+		t.Fatalf("check changed the manifest: %d sources", n)
+	}
+	if _, err := os.Stat(dir("hashes", src.Name+".vdb")); err == nil {
+		t.Fatal("check wrote a definitions file")
+	}
+	outs, err := CheckMany(root, "", "")
+	if err != nil || len(outs) != 1 || outs[0].Source.Count != 2 {
+		t.Fatalf("checkmany: %v %+v", err, outs)
+	}
+	if _, err := Import(f, "", "", "", ""); err != nil || len(LoadManifest().Sources) != 1 {
+		t.Fatalf("real import after check must still store: %v", err)
+	}
+}
